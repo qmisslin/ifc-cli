@@ -69,9 +69,10 @@ public:
 
     json load(const std::string& path) {
         clear();
+        const std::filesystem::path nativePath = std::filesystem::u8path(path);
         std::error_code fileError;
-        const bool exists = std::filesystem::exists(path, fileError);
-        const bool regular = exists && std::filesystem::is_regular_file(path, fileError);
+        const bool exists = std::filesystem::exists(nativePath, fileError);
+        const bool regular = exists && std::filesystem::is_regular_file(nativePath, fileError);
         if (path.empty() || fileError || !regular) {
             throw SceneError("FILE_NOT_FOUND", "IFC file does not exist or is not accessible", json{{"path", path}});
         }
@@ -111,7 +112,10 @@ public:
             throw SceneError("INVALID_PARAMETERS", "Save path must be a non-empty string");
         }
         try {
-            std::ofstream output(path, std::ios::binary | std::ios::trunc);
+            std::ofstream output(
+                std::filesystem::u8path(path),
+                std::ios::binary | std::ios::trunc
+            );
             if (!output.is_open()) {
                 throw SceneError("IFC_WRITE_ERROR", "IFC output file cannot be opened", json{{"path", path}});
             }
