@@ -562,9 +562,196 @@ elseif(APPLE)
         "${CMAKE_CURRENT_BINARY_DIR}/FixupMacBundle.cmake"
     )
 
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(
+        IFCOPENSHELL_ROOT
+        "${CMAKE_CURRENT_SOURCE_DIR}/IfcOpenShell/_installed-linux-x64"
+        CACHE PATH
+        "IfcOpenShell installation directory"
+    )
+
+    set(
+        IFCOPENSHELL_BOOST_ROOT
+        "$ENV{HOME}/.local/boost-1.86.0"
+        CACHE PATH
+        "IfcOpenShell Boost installation directory"
+    )
+
+    set(
+        IfcOpenShell_DIR
+        "${IFCOPENSHELL_ROOT}/lib/cmake/IfcOpenShell"
+        CACHE PATH
+        "Directory containing IfcOpenShell exported targets"
+    )
+
+    set(
+        Boost_DIR
+        "${IFCOPENSHELL_BOOST_ROOT}/lib/cmake/Boost-1.86.0"
+        CACHE PATH
+        "Directory containing BoostConfig.cmake"
+    )
+
+    set(Boost_ROOT "${IFCOPENSHELL_BOOST_ROOT}")
+    set(BOOST_ROOT "${IFCOPENSHELL_BOOST_ROOT}")
+    set(Boost_USE_STATIC_LIBS ON)
+    set(Boost_USE_STATIC_RUNTIME OFF)
+    set(Boost_USE_MULTITHREADED ON)
+    set(Boost_NO_SYSTEM_PATHS ON)
+
+    list(
+        PREPEND CMAKE_PREFIX_PATH
+        "${IFCOPENSHELL_ROOT}"
+        "${IFCOPENSHELL_BOOST_ROOT}"
+    )
+
+    foreach(required_path IN ITEMS
+        "${IfcOpenShell_DIR}/IfcOpenShellTargets.cmake"
+        "${Boost_DIR}/BoostConfig.cmake"
+    )
+        if(NOT EXISTS "${required_path}")
+            message(
+                FATAL_ERROR
+                "Required Linux dependency path does not exist: ${required_path}"
+            )
+        endif()
+    endforeach()
+
+    find_package(
+        Boost 1.86.0 EXACT CONFIG REQUIRED
+        COMPONENTS
+            system
+            program_options
+            regex
+            thread
+            date_time
+            iostreams
+    )
+
+    find_package(Eigen3 CONFIG REQUIRED)
+    find_package(nlohmann_json CONFIG REQUIRED)
+    find_package(Threads REQUIRED)
+
+    # Import the installed targets directly to avoid loading VTK
+    # and its incompatible system Boost dependency.
+    include("${IfcOpenShell_DIR}/IfcOpenShellTargets.cmake")
+
+    foreach(required_target IN ITEMS
+        IfcOpenShell::IfcParse
+        IfcOpenShell::IfcGeom
+        IfcOpenShell::geometry_kernel_opencascade
+        IfcOpenShell::OpenCASCADE_INTERFACE
+    )
+        if(NOT TARGET "${required_target}")
+            message(
+                FATAL_ERROR
+                "IfcOpenShell package did not export target ${required_target}."
+            )
+        endif()
+    endforeach()
+
+    target_include_directories(
+        ifc-cli
+        PRIVATE
+            "${IFCOPENSHELL_ROOT}/include"
+    )
+
+    target_link_libraries(
+        ifc-cli
+        PRIVATE
+            IfcOpenShell::geometry_kernel_opencascade
+            IfcOpenShell::IfcGeom
+            IfcOpenShell::IfcParse
+            IfcOpenShell::OpenCASCADE_INTERFACE
+            Boost::headers
+            nlohmann_json::nlohmann_json
+            Eigen3::Eigen
+            Threads::Threads
+    )
+
+    target_compile_definitions(
+        ifc-cli
+        PRIVATE
+            BOOST_ALL_NO_LIB
+            IFC_SHARED_BUILD
+            IFOPSH_WITH_OPENCASCADE
+    )
+
+    target_compile_options(
+        ifc-cli
+        PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+    )
+
+    set_target_properties(
+        ifc-cli
+        PROPERTIES
+            BUILD_RPATH "${IFCOPENSHELL_ROOT}/lib"
+            INSTALL_RPATH "$ORIGIN/lib"
+            INSTALL_RPATH_USE_LINK_PATH FALSE
+    )
+
+    install(
+        TARGETS ifc-cli
+
+        RUNTIME_DEPENDENCIES
+            PRE_EXCLUDE_REGEXES
+                "^linux-vdso\\.so.*"
+                "^ld-linux.*"
+                "^lib(c|m|mvec|pthread|dl|rt|resolv|util|anl|nss_.*|BrokenLocale|thread_db)\\.so(\\..*)?$"
+
+            DIRECTORIES
+                "${IFCOPENSHELL_ROOT}/lib"
+
+        RUNTIME
+            DESTINATION "."
+
+        LIBRARY
+            DESTINATION "lib"
+    )
+
+    install(
+        FILES
+            "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
+            "${CMAKE_CURRENT_SOURCE_DIR}/doc.md"
+            "${CMAKE_CURRENT_SOURCE_DIR}/build.md"
+            "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        DESTINATION "."
+    )
+
+    # Make every bundled shared library resolve dependencies
+    # relative to its own location.
+    install(CODE [[
+        find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
+
+        set(_bundle_root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}")
+        set(_bundle_lib_dir "${_bundle_root}/lib")
+
+        file(
+            GLOB _bundle_libraries
+            LIST_DIRECTORIES FALSE
+            "${_bundle_lib_dir}/*.so*"
+        )
+
+        foreach(_library IN LISTS _bundle_libraries)
+            if(IS_SYMLINK "${_library}")
+                continue()
+            endif()
+
+            execute_process(
+                COMMAND
+                    "${PATCHELF_EXECUTABLE}"
+                    --set-rpath "$ORIGIN"
+                    "${_library}"
+                COMMAND_ERROR_IS_FATAL ANY
+            )
+        endforeach()
+    ]])
+
 else()
     message(
         FATAL_ERROR
-        "Only Windows x64 and macOS are currently supported."
+        "Only Windows x64, Linux and macOS are currently supported."
     )
 endif()

@@ -241,7 +241,7 @@ inline json readMaterialProperties(IfcParse::IfcFile& file, Base* material, bool
 inline std::optional<json> findProperty(const json& properties, const std::string& name) {
     for (const auto& property : properties) {
         if (property.at("name").get<std::string>() == name) {
-            return property;
+            return std::optional<json>{std::in_place, property};
         }
     }
     return std::nullopt;

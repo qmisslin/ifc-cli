@@ -1,0 +1,13 @@
+diff --git a/src/ifcparse/IfcParse.cpp b/src/ifcparse/IfcParse.cpp
+index 95ab95c0d..6c79d72c1 100644
+--- a/src/ifcparse/IfcParse.cpp
++++ b/src/ifcparse/IfcParse.cpp
+@@ -2902,6 +2902,8 @@ void IfcUtil::IfcBaseClass::set_attribute_value(const std::string& name, IfcUtil
+     set_attribute_value<IfcUtil::IfcBaseClass*>(name, p);
+ }
+ 
++template void IFC_PARSE_API IfcUtil::IfcBaseClass::set_attribute_value<empty_aggregate_t>(size_t index, const empty_aggregate_t& value);
++template void IFC_PARSE_API IfcUtil::IfcBaseClass::set_attribute_value<empty_aggregate_of_aggregate_t>(size_t index, const empty_aggregate_of_aggregate_t& value);
+ template void IFC_PARSE_API IfcUtil::IfcBaseClass::set_attribute_value<Blank>(size_t index, const Blank& value);
+ template void IFC_PARSE_API IfcUtil::IfcBaseClass::set_attribute_value<Derived>(size_t index, const Derived& value);
+ template void IFC_PARSE_API IfcUtil::IfcBaseClass::set_attribute_value<int>(size_t index, const int& value);
